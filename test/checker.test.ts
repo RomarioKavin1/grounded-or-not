@@ -53,7 +53,7 @@ for (const [name, expected, reference, claim] of [
   ['limits', 'contradicted', 'Stay at least 3 days.', 'Stay up to 3 days.'],
   ['until', 'contradicted', 'Access until Monday.', 'Access after Monday.'],
   ['range', 'contradicted', 'Minimum 3 visits.', 'Maximum 3 visits.'],
-  ['one limit', 'supported', policy, 'Refunds take at most 7 days.'],
+  ['one limit', 'partial', policy, 'Refunds take at most 7 days.'],
   ['word forms', 'supported', 'Drivers stopped and bought boxes.', 'Drivers stop and buy boxes.'],
   ['duration', 'supported', 'Access lasts forty-two days.', 'Access lasts 6 weeks.'],
   ['different units', 'partial', 'Storage costs $20.', 'Storage costs 20 days.'],
@@ -84,4 +84,54 @@ test('customer conditions cannot establish support', () => {
     assert.equal(result.verdict, 'partial')
     assert.match(result.reason, /customer-specific condition was not verified/)
   }
+})
+
+test('four of five words allow conflicts but cannot establish support', () => {
+  const ref = 'Customers must return items before Friday.'
+  const claim = 'Customers must return items promptly before Friday.'
+  for (const variant of [claim, claim.replace('must', 'must not'), claim.replace('must', 'may'), claim.replace('before', 'after')])
+    assert.deepEqual(verdicts(ref, variant), [variant === claim ? 'partial' : 'contradicted'])
+})
+
+test('missing obligations and qualifiers explain partial support', () => {
+  for (const mode of ['required', 'optional']) {
+    const [r] = checkAnswer('Gloves.', 'Gloves are ' + mode)
+    assert.equal(r.verdict, 'partial')
+    assert.match(r.reason, /obligation/)
+  }
+  for (const word of ['except', 'unless', 'only', 'if']) {
+    const [r] = checkAnswer('Returns allowed ' + word + ' sealed.', 'Returns allowed.')
+    assert.equal(r.verdict, 'partial')
+    assert.match(r.reason, /qualifier/)
+  }
+})
+
+test('negation combines with opposites and ties retain the first match', () => {
+  assert.deepEqual(verdicts('Parking is paid.', 'Parking is not paid.'), ['contradicted'])
+  assert.deepEqual(verdicts('Parking is paid. Parking is free.', 'Parking is free.'), ['contradicted'])
+  assert.deepEqual(verdicts('Bring bags.', 'Bring one bag.'), ['partial'])
+})
+
+test('comparative limits conflict', () => {
+  for (const lower of ['over', 'above', 'more than'])
+    for (const upper of ['under', 'below', 'less than'])
+      assert.deepEqual(verdicts('Age ' + lower + ' 18', 'Age ' + upper + ' 18'), ['contradicted'])
+})
+
+test('internal periods and titles preserve sentences', () => {
+  for (const title of ['Dr', 'Mr', 'Mrs', 'Ms', 'St']) {
+    const text = title + '. Smith visits sites e.g. example.com. Next.'
+    assert.equal(checkAnswer(text, text).length, 2)
+  }
+})
+
+test('calendar approximations preserve short day differences', () => {
+  for (const [a,b] of [['24 months','2 years'], ['1 month','30 days'], ['1 year','365 days']])
+    assert.deepEqual(verdicts('Wait ' + a, 'Wait ' + b), ['supported'])
+  for (const [a,b] of [[30,28], [30,29], [7,8]])
+    assert.deepEqual(verdicts('Wait ' + a + ' days', 'Wait ' + b + ' days'), ['contradicted'])
+})
+
+test('unsupported conditions report missing evidence', () => {
+  assert.match(checkAnswer(policy, 'Because shipping varies.')[0].reason, /no matching evidence/i)
 })
