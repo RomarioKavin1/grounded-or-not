@@ -1,1 +1,8 @@
-["supported", "supported", "supported"]
+[
+  {
+    "verdict": "supported"
+  },
+  {
+    "verdict": "supported"
+  }
+]

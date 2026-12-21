@@ -10,8 +10,9 @@ export type ClaimResult = {
 const SUPPORTED = 0.8
 const PARTIAL = 0.5
 
+// Conversational fillers carry little policy meaning.
 const stop = new Set(
-  'a an the and or but if of to in on at for by from with as is are was were be been being do does did can will would may could should must has have had it its this that these those you your we our they their i my'.split(' ')
+  'a an the and or but if of to in on at for by from with as is are was were be been being do does did can will would may could should must has have had it its this that these those you your we our they their i my use wear get need please sorry yes'.split(' ')
 )
 const numberWords = new Map(
   'zero one two three four five six seven eight nine ten eleven twelve'.split(' ')

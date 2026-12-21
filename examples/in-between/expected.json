@@ -1,1 +1,14 @@
-["supported", "partial", "contradicted"]
+[
+  {
+    "verdict": "supported",
+    "knownGap": "partial"
+  },
+  {
+    "verdict": "partial",
+    "knownGap": "unsupported"
+  },
+  {
+    "verdict": "contradicted",
+    "knownGap": "partial"
+  }
+]
