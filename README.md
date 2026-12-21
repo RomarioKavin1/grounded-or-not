@@ -1,50 +1,61 @@
 # Grounded or not
 
-## What it is
+Checks each claim in an AI answer against a reference document. For every claim it prints a verdict, the policy sentence it matched, and a reason.
 
-A command-line tool that checks each claim in an AI answer against a reference document. It prints a verdict, the evidence it found, and a reason.
+- `supported`: the document says this
+- `partial`: some of it is there, some is added or could not be verified
+- `contradicted`: the document says something different
+- `unsupported`: the document does not mention it
 
 ## Run it
 
-Requires Node 26. No install needed.
+Needs Node 26. Nothing to install.
 
 ```sh
 npm test
+npm run eval
 node src/cli.ts examples/in-between/reference.txt examples/in-between/answer.txt
 ```
 
-Append `--json` to the second command for JSON output with scores.
+Add `--json` to the last command for JSON output with scores.
 
 ## How it works
 
-- Split both texts into sentences. Treat each answer sentence as one claim.
-- Lowercase words, drop common words, and normalise some number words and simple plurals (`item`/`items`). There’s no other stemming. A few filler words (`use`, `wear`, `need`) are ignored too.
-- Score each reference sentence by the fraction of the claim’s distinct content words and numbers it contains. Keep the highest score, taking the first match on ties.
-- If at least 0.8 of the claim’s topic words match, a difference in negation or conflicting numbers gives `contradicted`.
-- Otherwise, scores below 0.5 give `unsupported`. Scores of 0.8 or higher with all claim numbers present give `supported`. The rest give `partial`. I picked both thresholds by hand without tuning them.
+- Split the answer into sentences (one claim each), and split sentences into clauses for comparison.
+- Reduce words to a common form (`freeze`/`frozen`, `item`/`items`), with small tables for irregular verbs, synonyms and opposites.
+- Match each clause to the reference clause that shares the most content words. Below 0.5 is `unsupported`, 0.8 or more can be `supported`. I picked both thresholds by hand.
+- Look for conflicts in the match: quantities (2 weeks equals 14 days), negation, may versus must, before versus after.
+- Never mark a claim `supported` if it depends on facts about the customer ("since you joined 10 days ago"), because the checker cannot verify them.
+
+## How well it works
+
+| Set | Correct |
+| --- | --- |
+| `eval/`: 30 claims about a hotel, library, shop and music school | 26/30, none wrongly marked supported |
+| `examples/`: the three main cases | 5/7 |
+| `examples/conversational`: written like real chat replies | 3/7 |
+
+The first version, plain word overlap, scored 17/30 on `eval/`. Those claims were written before the current version and were not shown to Codex while it worked. The set is small, so treat the score as a rough guide.
+
+In `expected.json`, `verdict` is the correct answer and `knownGap` is what the checker says when it is wrong. `npm test` passing means behaviour is unchanged, not that every verdict is right.
 
 ## Where it gets it wrong
 
 | Reference | Answer | Got | Should be |
 | --- | --- | --- | --- |
-| Members get 10 days and guests get 5 days. | Members get 5 days and guests get 10 days. | supported | contradicted |
-| You may show a receipt. | You must show a receipt. | supported | contradicted |
-| Opened items can be exchanged but not refunded. | Opened items can be exchanged. | contradicted | supported |
-| Refunds are issued within 14 days. | Refunds are issued within 2 weeks. | partial | supported |
-| Refunds are issued within 14 days. | You get your money back within 14 days. | partial | supported |
+| Pets are not allowed in the hotel. | You can bring pets to the hotel. | partial | contradicted |
+| Library books can be borrowed for 3 weeks. | Members can borrow library books for 21 days. | partial | supported |
+| Lessons last 45 minutes. | Each lesson lasts 45 minutes. | partial | supported |
+| The Gym membership cannot be frozen | Yes it will be possible to freeze membership | partial | contradicted |
 
-It can also underrate claims that need two reference sentences, because it only uses one.
-
-The example cases show the same thing. The checker agrees with the correct verdict on 4 of 7 claims in the three main cases (`supported` 2/2, `unsupported` 2/2, `in-between` 0/3). On `conversational`, written like real chat replies, it gets 1 of 7, and that one for the wrong reason: it flags "18 days" because of a stray "no" in the policy sentence, not because of the number.
-
-In `expected.json`, `verdict` is the correct answer and `knownGap` is what the checker says when it is wrong. `npm test` passing means behaviour is unchanged, not that every verdict is right.
+It compares words, not meaning, so one extra harmless word can lower a verdict. I kept it cautious on purpose: wrongly approving an invented claim is worse than asking someone to check a true one.
 
 ## What I would change
 
-I’d use a natural language inference (NLI) model to judge meaning, keep the number and negation checks as guardrails, and measure accuracy against the current checker on a small labelled set.
+I'd add a natural language inference (NLI) model to judge meaning, keep the quantity and negation checks as guardrails, and measure both on a larger labelled set.
 
 ## How it was built
 
-I wrote the policy and the answers in `examples/`. Codex wrote the checker, CLI, tests and the first draft of this README. Claude Code set the constraints, reviewed and probed the code, edited this README, and turned my true / made-up / mixed labels into per-claim verdicts.
+I wrote the policy and answers in `examples/`. Codex wrote the checker, CLI and tests. Claude Code set the constraints, reviewed the code, wrote the `eval/` claims and script, labelled the per-claim verdicts and edited this README.
 
-One Codex fix was rejected because it hardcoded the words from the bug report; a general rule replaced it. The filler-word list was added after seeing my examples fail. I stopped tuning there rather than fit the checker to them.
+Two Codex changes were rejected in review. One hardcoded the words from a bug report. The other got all 14 example claims right by ignoring openings like "since you joined 10 days ago", which also approved false claims. Removing it lowered the example score and made the checker safer.

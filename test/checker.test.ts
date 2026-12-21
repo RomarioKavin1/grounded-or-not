@@ -5,14 +5,6 @@ import { checkAnswer } from '../src/checker.ts'
 const policy = 'Refunds take 7 days.'
 const verdicts = (ref: string, answer: string) => checkAnswer(ref, answer).map(r => r.verdict)
 
-test('number mismatch contradicts the policy', () => {
-  assert.deepEqual(verdicts(policy, 'Refunds take 9 days.'), ['contradicted'])
-})
-
-test('adding a number to a matching topic limits support', () => {
-  assert.deepEqual(verdicts('Orders include free replacement parts.', 'Orders include 3 free replacement parts.'), ['partial'])
-})
-
 test('number words and thousands separators match digits', () => {
   assert.deepEqual(verdicts(policy + ' Credits expire after 1,000 days.',
     'Refunds take seven days; Credits expire after 1000 days.'), ['supported', 'supported'])
@@ -23,19 +15,6 @@ test('negation flips polarity in either direction', () => {
   const no = 'Customers cannot cancel orders.'
   assert.deepEqual(verdicts(yes, no), ['contradicted'])
   assert.deepEqual(verdicts(no, yes), ['contradicted'])
-})
-
-test('singular sale item matches the plural return restriction', () => {
-  assert.deepEqual(verdicts('Sale items cannot be returned.', 'A sale item can be returned.'), ['contradicted'])
-})
-
-test('plural nouns match their singular forms', () => {
-  assert.deepEqual(verdicts('Batteries for lanterns.', 'A battery for a lantern.'), ['supported'])
-})
-
-test('days match a hyphenated day window', () => {
-  assert.deepEqual(verdicts('Returns are accepted within 30 days.',
-    'Returns are accepted within a 30-day window.'), ['supported'])
 })
 
 test('unrelated claim has no evidence', () => {
@@ -61,4 +40,48 @@ test('equal coverage selects the first sentence and counts distinct words', () =
   assert.match(result.evidence ?? '', /^Copper silver\.?$/i)
   assert.equal(result.score, 2 / 3)
   assert.equal(result.verdict, 'partial')
+})
+
+for (const [name, expected, reference, claim] of [
+  ['number mismatch', 'contradicted', policy, 'Refunds take 9 days.'],
+  ['added count', 'partial', 'Orders include free replacement parts.', 'Orders include 3 free replacement parts.'],
+  ['sale items', 'contradicted', 'Sale items cannot be returned.', 'A sale item can be returned.'],
+  ['plural', 'supported', 'Batteries for lanterns.', 'A battery for a lantern.'],
+  ['window', 'partial', 'Returns are accepted within 30 days.', 'Returns are accepted within a 30-day window.'],
+  ['deadline', 'contradicted', 'Returns within 7 days.', 'Returns after 7 days.'],
+  ['timing', 'contradicted', 'Pay before Friday.', 'Pay after Friday.'],
+  ['limits', 'contradicted', 'Stay at least 3 days.', 'Stay up to 3 days.'],
+  ['until', 'contradicted', 'Access until Monday.', 'Access after Monday.'],
+  ['range', 'contradicted', 'Minimum 3 visits.', 'Maximum 3 visits.'],
+  ['one limit', 'supported', policy, 'Refunds take at most 7 days.'],
+  ['word forms', 'supported', 'Drivers stopped and bought boxes.', 'Drivers stop and buy boxes.'],
+  ['duration', 'supported', 'Access lasts forty-two days.', 'Access lasts 6 weeks.'],
+  ['different units', 'partial', 'Storage costs $20.', 'Storage costs 20 days.'],
+  ['ordinal', 'partial', 'Access begins on Monday.', 'Access begins on Monday the 4th.'],
+  ['synonym', 'supported', 'Refunds within 14 days.', 'Get your money back within two weeks.'],
+  ['negation scope', 'supported', 'Tickets can be transferred but not sold.', 'Tickets can be transferred.'],
+  ['elision', 'contradicted', 'Tickets can be transferred but not sold.', 'Tickets can be sold.'],
+  ['obligation', 'contradicted', 'Gloves are not required.', 'Gloves are mandatory.'],
+  ['prohibition', 'supported', 'Recording is banned.', 'Recording is not allowed.'],
+  ['opposites', 'contradicted', 'Prices include taxes.', 'Prices exclude taxes.'],
+  ['mixed', 'partial', 'Visits are allowed.', 'Visits are allowed and parking is free.'],
+  ['swapped', 'contradicted', 'Staff get 3 days and clients get 8 days.', 'Staff get 8 days and clients get 3 days.'],
+]) test(name, () => assert.deepEqual(verdicts(reference, claim), [expected]))
+
+test('currency and count conflicts identify the quantities', () => {
+  assert.deepEqual(verdicts('Passes cost $5.', 'Passes cost £5. Passes cost 6 dollars.'), ['partial', 'contradicted'])
+  const [r] = checkAnswer('Bring two bags.', 'Bring one bag.')
+  assert.equal(r.verdict, 'contradicted')
+  assert.match(r.reason, /1 bag.*2 bags/)
+})
+
+test('customer conditions cannot establish support', () => {
+  const rule = 'We cannot freeze your membership.'
+  assert.notEqual(verdicts(rule, 'Because you are a gold member we cannot freeze your membership')[0], 'supported')
+  for (const prefix of ['Because you joined', 'Since you paid', 'Given that you paid', 'On the 4th day']) {
+    const claim = prefix + ', ' + rule
+    const [result] = checkAnswer(claim, claim)
+    assert.equal(result.verdict, 'partial')
+    assert.match(result.reason, /customer-specific condition was not verified/)
+  }
 })

@@ -1,7 +1,6 @@
 [
   {
-    "verdict": "supported",
-    "knownGap": "partial"
+    "verdict": "supported"
   },
   {
     "verdict": "supported",
@@ -9,15 +8,14 @@
   },
   {
     "verdict": "contradicted",
-    "knownGap": "unsupported"
-  },
-  {
-    "verdict": "contradicted",
     "knownGap": "partial"
   },
   {
+    "verdict": "contradicted"
+  },
+  {
     "verdict": "supported",
-    "knownGap": "unsupported"
+    "knownGap": "partial"
   },
   {
     "verdict": "partial",
